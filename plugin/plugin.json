@@ -1,0 +1,81 @@
+{
+  "name": "kimi-seo",
+  "version": "1.0.0",
+  "description": "MVP SEO plugin for Kimi CLI. Audit, page analysis, technical SEO, schema markup, and local SEO.",
+  "author": {
+    "name": "SuperApptor",
+    "url": "https://github.com/SuperApptor"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/SuperApptor/kimi-seo",
+  "repository": "https://github.com/SuperApptor/kimi-seo",
+  "keywords": ["seo", "audit", "technical-seo", "schema", "local-seo"],
+  "tools": [
+    {
+      "name": "seo_audit",
+      "description": "Run a quick SEO audit on a URL. Returns title, meta, headings, images without alt, links, schema, and Core Web Vitals checklist.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "audit"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to audit" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_page",
+      "description": "Deep single-page SEO analysis. Returns content quality signals, keyword density, E-E-A-T checklist, and recommendations.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "page"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to analyze" },
+          "keyword": { "type": "string", "description": "Target keyword (optional)" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_technical",
+      "description": "Technical SEO checklist for a URL. Robots.txt, sitemap, canonical, hreflang, mobile viewport, HTTPS, and performance hints.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "technical"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to check" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_schema",
+      "description": "Detect and validate Schema.org JSON-LD markup on a page. Returns found types, errors, and missing recommended schemas.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "schema"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to inspect" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_local",
+      "description": "Local SEO checklist. NAP consistency, GBP signals, local schema, citations, reviews, and map-pack readiness.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "local"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Business website URL" },
+          "business_name": { "type": "string", "description": "Business name (optional)" }
+        },
+        "required": ["url"]
+      }
+    }
+  ],
+  "runtime": {
+    "host": "kimi-code",
+    "host_version": "1.39.0"
+  }
+}
