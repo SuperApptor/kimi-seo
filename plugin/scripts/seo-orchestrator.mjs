@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import https from 'node:https';
 import http from 'node:http';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
 
 const command = process.argv[2];
 if (!command) {
@@ -196,6 +199,159 @@ function localAnalysis(parsed) {
   return { checks };
 }
 
+function backlinkAnalysis(parsed, url) {
+  const domain = new URL(url).hostname;
+  const external = parsed.links.list.filter(l => l.external);
+  const internal = parsed.links.list.filter(l => !l.external);
+  const uniqueDomains = [...new Set(external.map(l => { try { return new URL(l.href).hostname; } catch { return null; } }).filter(Boolean))];
+  const recommendations = [];
+  if (external.length < 3) recommendations.push('Add more authoritative outbound links (Wikipedia, industry sites)');
+  if (parsed.links.list.length < 5) recommendations.push('Increase internal linking between related pages');
+  if (!external.some(l => l.href.includes('wikipedia.org'))) recommendations.push('Consider citing Wikipedia or industry authorities');
+  return {
+    totalLinks: parsed.links.total,
+    external: external.length,
+    internal: internal.length,
+    uniqueExternalDomains: uniqueDomains.length,
+    topExternal: external.slice(0, 10),
+    recommendations,
+    freeSources: [
+      `https://www.bing.com/search?q=linkfromdomain%3A${domain}`,
+      `https://webcache.googleusercontent.com/search?q=cache%3A${url}`,
+      `https://moz.com/domain-analysis?subdomain=${domain}`
+    ]
+  };
+}
+
+function clusterAnalysis(parsed, seedKeyword) {
+  const topics = new Set();
+  parsed.headings.h2.forEach(h => topics.add(h));
+  parsed.headings.h3.forEach(h => topics.add(h));
+  const clusters = Array.from(topics).map(t => ({
+    topic: t,
+    subtopics: parsed.headings.h3.filter(h3 => h3.toLowerCase().includes(t.toLowerCase().split(' ')[0]))
+  }));
+  const seedInHeadings = seedKeyword
+    ? parsed.headings.h2.some(h => h.toLowerCase().includes(seedKeyword.toLowerCase()))
+    : null;
+  return {
+    seedKeyword: seedKeyword || null,
+    seedInHeadings,
+    clusters: clusters.slice(0, 15),
+    internalLinkSuggestions: clusters.slice(0, 5).map(c => ({
+      from: `/${c.topic.toLowerCase().replace(/\s+/g, '-')}`,
+      to: c.subtopics.map(s => `/${s.toLowerCase().replace(/\s+/g, '-')}`)
+    }))
+  };
+}
+
+function competitorAnalysis(parsedA, parsedB, urlA, urlB) {
+  const compare = (label, a, b) => ({ label, a, b, winner: a && !b ? 'A' : b && !a ? 'B' : a === b ? 'tie' : (a > b ? 'A' : b > a ? 'B' : 'tie') });
+  return {
+    urlA,
+    urlB,
+    comparisons: [
+      compare('Title length', parsedA.title?.length || 0, parsedB.title?.length || 0),
+      compare('Meta description length', parsedA.description?.length || 0, parsedB.description?.length || 0),
+      compare('H1 count', parsedA.headings.h1.length, parsedB.headings.h1.length),
+      compare('H2 count', parsedA.headings.h2.length, parsedB.headings.h2.length),
+      compare('Word count', parsedA.wordCount, parsedB.wordCount),
+      compare('Images', parsedA.images.total, parsedB.images.total),
+      compare('Images missing alt', parsedA.images.missingAlt, parsedB.images.missingAlt),
+      compare('Schema count', parsedA.schemas.length, parsedB.schemas.length),
+      compare('External links', parsedA.links.external, parsedB.links.external),
+      compare('Has canonical', !!parsedA.canonical, !!parsedB.canonical),
+      compare('Has viewport', !!parsedA.viewport, !!parsedB.viewport),
+    ],
+    titleA: parsedA.title,
+    titleB: parsedB.title,
+    headingsA: parsedA.headings.h2.slice(0, 5),
+    headingsB: parsedB.headings.h2.slice(0, 5),
+    summary: `Compared ${urlA} vs ${urlB}`
+  };
+}
+
+function geoAnalysis(parsed) {
+  const checks = [];
+  const hasDefinitions = /\b(is|are|means|refers to)\b/i.test(parsed.body || '');
+  const hasLists = /<ul|<ol/i.test(parsed.body || '');
+  const hasFAQ = parsed.schemas.some(s => {
+    const types = Array.isArray(s.type) ? s.type : [s.type];
+    return types.includes('FAQPage');
+  });
+  const hasHowTo = parsed.schemas.some(s => {
+    const types = Array.isArray(s.type) ? s.type : [s.type];
+    return types.includes('HowTo');
+  });
+  const hasTable = /<table/i.test(parsed.body || '');
+  const firstParagraph = (parsed.body?.replace(/<[^>]+>/g, ' ').split(/\n\n|\.\s+/)[0] || '').trim();
+  const directAnswer = firstParagraph.length > 40 && firstParagraph.length < 300;
+
+  checks.push({ item: 'Direct answer in intro', pass: directAnswer, tip: 'First paragraph should answer the query directly (40-300 chars)' });
+  checks.push({ item: 'Definitions present', pass: hasDefinitions, tip: 'Define key terms early for AI citation' });
+  checks.push({ item: 'Structured lists', pass: hasLists, tip: 'Use <ul>/<ol> for step-by-step or feature lists' });
+  checks.push({ item: 'FAQ schema', pass: hasFAQ, tip: 'Add FAQPage schema for question-based queries' });
+  checks.push({ item: 'HowTo schema', pass: hasHowTo, tip: 'Add HowTo schema for procedural content' });
+  checks.push({ item: 'Data tables', pass: hasTable, tip: 'Use tables for comparison data (AI loves structured tables)' });
+  checks.push({ item: 'H2 as questions', pass: parsed.headings.h2.some(h => h.endsWith('?')), tip: 'Frame H2s as questions AI can cite' });
+
+  const passed = checks.filter(c => c.pass).length;
+  return { score: Math.round((passed / checks.length) * 100), checks, summary: `GEO Score: ${Math.round((passed / checks.length) * 100)}/100 | Passed: ${passed}/${checks.length}` };
+}
+
+const DRIFT_DIR = path.join(os.homedir(), '.kimi', 'plugins', 'kimi-seo', '.drift');
+function driftPath(url) { return path.join(DRIFT_DIR, `${Buffer.from(url).toString('base64url').slice(0, 32)}.json`); }
+
+function driftAction(url, action, parsed) {
+  fs.mkdirSync(DRIFT_DIR, { recursive: true });
+  const file = driftPath(url);
+  const snapshot = {
+    url,
+    timestamp: new Date().toISOString(),
+    title: parsed.title,
+    description: parsed.description,
+    canonical: parsed.canonical,
+    h1: parsed.headings.h1,
+    h2: parsed.headings.h2,
+    h3: parsed.headings.h3,
+    wordCount: parsed.wordCount,
+    imagesTotal: parsed.images.total,
+    imagesMissingAlt: parsed.images.missingAlt,
+    schemaTypes: parsed.schemas.map(s => s.type),
+    score: auditAnalysis(parsed).score,
+  };
+
+  if (action === 'baseline') {
+    fs.writeFileSync(file, JSON.stringify([snapshot], null, 2));
+    return { action: 'baseline_saved', file, snapshot };
+  }
+
+  if (action === 'history') {
+    if (!fs.existsSync(file)) return { action: 'history', history: [], message: 'No baseline found' };
+    const history = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { action: 'history', count: history.length, history: history.slice(-10) };
+  }
+
+  if (action === 'compare') {
+    if (!fs.existsSync(file)) return { action: 'compare', message: 'No baseline found. Run drift baseline first.', current: snapshot };
+    const history = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const previous = history[history.length - 1];
+    history.push(snapshot);
+    fs.writeFileSync(file, JSON.stringify(history, null, 2));
+
+    const changes = [];
+    if (previous.title !== snapshot.title) changes.push({ field: 'title', from: previous.title, to: snapshot.title });
+    if (previous.description !== snapshot.description) changes.push({ field: 'description', from: previous.description, to: snapshot.description });
+    if (previous.canonical !== snapshot.canonical) changes.push({ field: 'canonical', from: previous.canonical, to: snapshot.canonical });
+    if (previous.wordCount !== snapshot.wordCount) changes.push({ field: 'wordCount', from: previous.wordCount, to: snapshot.wordCount, delta: snapshot.wordCount - previous.wordCount });
+    if (previous.score !== snapshot.score) changes.push({ field: 'seo_score', from: previous.score, to: snapshot.score, delta: snapshot.score - previous.score });
+
+    return { action: 'compare', previousDate: previous.timestamp, changes, current: snapshot };
+  }
+
+  return { error: `Unknown drift action: ${action}` };
+}
+
 /* ── Main ────────────────────────────────────────────────────────────────── */
 async function main() {
   try {
@@ -244,6 +400,35 @@ async function main() {
       case 'local': {
         const local = localAnalysis(parsed);
         result = { ...result, ...local, summary: `Local SEO checks: ${local.checks.filter(c => c.pass).length}/${local.checks.length} passed` };
+        break;
+      }
+      case 'backlinks': {
+        const bl = backlinkAnalysis(parsed, url);
+        result = { ...result, ...bl, summary: `Links: ${bl.totalLinks} total | ${bl.external} external | ${bl.uniqueExternalDomains} domains` };
+        break;
+      }
+      case 'cluster': {
+        const cl = clusterAnalysis(parsed, params.seed_keyword);
+        result = { ...result, ...cl, summary: `Clusters: ${cl.clusters.length} topics | Seed in headings: ${cl.seedInHeadings ?? 'N/A'}` };
+        break;
+      }
+      case 'competitor': {
+        const compUrl = params.competitor_url;
+        if (!compUrl) throw new Error('Missing "competitor_url" parameter');
+        const { body: compBody } = await fetchUrl(compUrl);
+        const compParsed = parsePage(compBody);
+        const comp = competitorAnalysis(parsed, compParsed, url, compUrl);
+        result = { ...result, ...comp };
+        break;
+      }
+      case 'geo': {
+        const geo = geoAnalysis(parsed);
+        result = { ...result, ...geo };
+        break;
+      }
+      case 'drift': {
+        const drift = driftAction(url, params.action, parsed);
+        result = { ...result, ...drift };
         break;
       }
       default:

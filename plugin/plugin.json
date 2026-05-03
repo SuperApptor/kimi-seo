@@ -9,7 +9,7 @@
   "license": "MIT",
   "homepage": "https://github.com/SuperApptor/kimi-seo",
   "repository": "https://github.com/SuperApptor/kimi-seo",
-  "keywords": ["seo", "audit", "technical-seo", "schema", "local-seo"],
+  "keywords": ["seo", "audit", "technical-seo", "schema", "local-seo", "backlinks", "clustering", "geo", "ai-search", "competitor"],
   "tools": [
     {
       "name": "seo_audit",
@@ -71,6 +71,69 @@
           "business_name": { "type": "string", "description": "Business name (optional)" }
         },
         "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_backlinks",
+      "description": "Backlink profile analysis (on-page links, external references, and free-source recommendations: Moz, Bing, Common Crawl).",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "backlinks"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to analyze" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_cluster",
+      "description": "Semantic topic clustering based on page headings and content structure. Suggests content architecture and internal linking.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "cluster"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to analyze" },
+          "seed_keyword": { "type": "string", "description": "Main topic keyword (optional)" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_competitor",
+      "description": "Side-by-side competitor page comparison. Meta, headings, word count, schema, and keyword overlap.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "competitor"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Your URL" },
+          "competitor_url": { "type": "string", "description": "Competitor URL to compare" }
+        },
+        "required": ["url", "competitor_url"]
+      }
+    },
+    {
+      "name": "seo_geo",
+      "description": "Generative Engine Optimization (GEO). Analyze page for AI citation readiness: definitions, lists, FAQs, and structured data.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "geo"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to optimize for AI search" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "seo_drift",
+      "description": "Track SEO changes over time. Save baseline or compare current audit against previous snapshot.",
+      "command": ["node", "scripts/seo-orchestrator.mjs", "drift"],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "URL to track" },
+          "action": { "type": "string", "description": "baseline | compare | history", "enum": ["baseline", "compare", "history"] }
+        },
+        "required": ["url", "action"]
       }
     }
   ],

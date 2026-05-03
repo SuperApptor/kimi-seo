@@ -11,6 +11,11 @@ MVP SEO plugin for **Kimi CLI**. Adapted from the Claude-SEO ecosystem.
 | `seo_technical` | Technical SEO validation (HTTPS, canonical, mobile, etc.) |
 | `seo_schema` | Schema.org JSON-LD detection & recommendations |
 | `seo_local` | Local SEO checklist (NAP, LocalBusiness schema) |
+| `seo_backlinks` | Link profile analysis + free-source recommendations |
+| `seo_cluster` | Semantic topic clustering from page structure |
+| `seo_competitor` | Side-by-side competitor comparison |
+| `seo_geo` | AI-search optimization (GEO / AI Overviews) |
+| `seo_drift` | Baseline, compare & track SEO changes over time |
 
 ## Installation
 
